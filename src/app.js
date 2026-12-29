@@ -26,7 +26,7 @@ app.get('/health', (req, res) => {
 
 // 1. Configure Global Middlewares
 app.use(cors({
-  origin: process.env.ALLOWED_ORIGIN || '*'
+  origin: (process.env.ALLOWED_ORIGIN || '').split(',').map(value => value.trim()).filter(value => value && value !== '*')
 }));
 
 // HTTP Request Logger
@@ -35,6 +35,36 @@ if (process.env.NODE_ENV !== 'test') {
 }
 
 // Body Parsers
+// Per-process limits. Configure Express trust proxy only for verified ingress hops.
+function limitRequests(req, res, next) {
+  if (req.method === 'OPTIONS' || req.path === '/health') return next();
+  const now = Date.now();
+  const sensitive = /(?:^|\/)(?:login|register|signup|signin|forgot-password|reset-password)\/?$/i.test(req.path);
+  const key = (sensitive ? 'auth:' : 'api:') + (req.ip || req.socket.remoteAddress);
+  const store = requestWindows;
+  if (now >= sweepAt) {
+    for (const [id, entry] of store) if (entry.until <= now) store.delete(id);
+    sweepAt = now + 10000;
+  }
+  let row = store.get(key);
+  if (!row || row.until <= now) {
+    if (!row && store.size >= 20000) {
+      return res.status(429).set('Retry-After', '10').json({ error: 'Please retry later.' });
+    }
+    row = { used: 0, until: now + 60000 };
+    store.set(key, row);
+  }
+  if (++row.used > (sensitive ? 15 : 240)) {
+    return res.status(429).set('Retry-After', String(Math.ceil((row.until - now) / 1000)))
+      .json({ error: 'Too many requests. Please retry later.' });
+  }
+  return next();
+}
+const requestWindows = new Map();
+let sweepAt = 0;
+app.disable('x-powered-by');
+app.use('/api', limitRequests);
+
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
