@@ -1,14 +1,22 @@
+import { rateLimit } from 'express-rate-limit';
 import { Router } from 'express';
 import { getWalletBalance, getTransactionHistory } from '../controllers/wallet.controller.js';
 import protect from '../middleware/authentication/auth.js';
 
 const router = Router();
+const routeLimit = rateLimit({
+  windowMs: 60_000,
+  limit: 120,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { success: false, error: 'Too many requests. Retry in a minute.' },
+});
 
 // Protect all wallet endpoints
 router.use(protect);
 
 // Endpoint paths matching GET /api/v1/wallet and GET /api/v1/wallet/transactions
-router.get('/', getWalletBalance);
-router.get('/transactions', getTransactionHistory);
+router.get('/', routeLimit, getWalletBalance);
+router.get('/transactions', routeLimit, getTransactionHistory);
 
 export default router;
