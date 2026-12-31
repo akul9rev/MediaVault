@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import path from 'path';
 import fs from 'fs';
@@ -24,15 +26,22 @@ class MediaService {
       throw new AppError('Image file is required.', 400);
     }
 
-    const previewFilename = `preview-${file.filename}`;
-    const previewPath = path.join(path.dirname(file.path), previewFilename);
+    const temp = fileURLToPath(new URL('../uploads/temp/', import.meta.url));
+    if (typeof file.filename !== 'string' || !/^image-\d+-\d+\.(?:jpe?g|png|gif|webp)$/i.test(file.filename)) {
+      throw new AppError('Invalid upload filename.', 400);
+    }
+    const originalPath = path.resolve(temp, path.basename(file.filename));
+    if (originalPath !== file.path || path.dirname(originalPath) !== path.resolve(temp)) {
+      throw new AppError('Unexpected upload location.', 400);
+    }
+    const previewPath = path.join(temp, 'preview-' + randomUUID() + '.jpg');
 
     let originalUpload;
     let previewUpload;
 
     try {
       // 1. Process preview thumbnail image locally in temp directory
-      await sharp(file.path)
+      await sharp(originalPath)
         .resize(SHARP_CONFIG.preview.width, SHARP_CONFIG.preview.height, {
           fit: SHARP_CONFIG.preview.fit
         })
@@ -41,7 +50,7 @@ class MediaService {
         .toFile(previewPath);
 
       // 2. Upload original full-resolution image to Cloudinary as standard asset
-      originalUpload = await cloudinary.uploader.upload(file.path, {
+      originalUpload = await cloudinary.uploader.upload(originalPath, {
         folder: 'media_vault_originals',
         resource_type: 'image'
       });
@@ -55,15 +64,9 @@ class MediaService {
       throw new AppError(`Failed to process or upload image: ${err.message}`, 500);
     } finally {
       // 4. Clean up / delete local temporary files
-      try {
-        if (fs.existsSync(file.path)) {
-          await fs.promises.unlink(file.path);
-        }
-        if (fs.existsSync(previewPath)) {
-          await fs.promises.unlink(previewPath);
-        }
-      } catch (cleanupErr) {
-        console.warn('Temporary file cleanup failed:', cleanupErr.message);
+      const removed = await Promise.allSettled([originalPath, previewPath].map(p => fs.promises.unlink(p)));
+      if (removed.some(r => r.status === 'rejected' && r.reason.code !== 'ENOENT')) {
+        console.warn('Temporary file cleanup failed');
       }
     }
 
