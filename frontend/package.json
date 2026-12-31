@@ -32,7 +32,7 @@
   "private": true,
   "overrides": {
     "@expo/fingerprint@0.22.0": {
-      "minimatch": "11.0.8"
+      "minimatch": "11.0.31"
     }
   }
 }
