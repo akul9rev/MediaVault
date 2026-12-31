@@ -24,17 +24,17 @@ const routeLimit = rateLimit({
 });
 
 // Protect all media endpoints via JWT verification middleware
-router.use(protect);
+// Run the request budget before authentication on every route.
 
-router.post('/upload', routeLimit, upload.single('image'), uploadMediaRules, validate, uploadMedia);
-router.get('/', routeLimit, getMediaFeed);
+router.post('/upload', routeLimit, protect, upload.single('image'), uploadMediaRules, validate, uploadMedia);
+router.get('/', routeLimit, protect, getMediaFeed);
 
 // CRITICAL: Declare '/purchased' route BEFORE '/:id' to avoid route conflict parsing
-router.get('/purchased', routeLimit, getPurchasedMedia);
+router.get('/purchased', routeLimit, protect, getPurchasedMedia);
 
-router.get('/:id', routeLimit, getMediaDetails);
-router.post('/:id/unlock', routeLimit, unlockMedia);
-router.get('/:id/original', routeLimit, getOriginalMedia);
-router.delete('/:id', routeLimit, deleteMedia);
+router.get('/:id', routeLimit, protect, getMediaDetails);
+router.post('/:id/unlock', routeLimit, protect, unlockMedia);
+router.get('/:id/original', routeLimit, protect, getOriginalMedia);
+router.delete('/:id', routeLimit, protect, deleteMedia);
 
 export default router;
