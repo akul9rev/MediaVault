@@ -13,10 +13,10 @@ const routeLimit = rateLimit({
 });
 
 // Protect all wallet endpoints
-router.use(protect);
+// Run the request budget before authentication on every route.
 
 // Endpoint paths matching GET /api/v1/wallet and GET /api/v1/wallet/transactions
-router.get('/', routeLimit, getWalletBalance);
-router.get('/transactions', routeLimit, getTransactionHistory);
+router.get('/', routeLimit, protect, getWalletBalance);
+router.get('/transactions', routeLimit, protect, getTransactionHistory);
 
 export default router;
